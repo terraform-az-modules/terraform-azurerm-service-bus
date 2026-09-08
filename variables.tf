@@ -176,8 +176,8 @@ variable "minimum_tls_version" {
   description = "Minimum TLS version."
 
   validation {
-    condition     = contains(["1.0", "1.1", "1.2"], var.minimum_tls_version)
-    error_message = "minimum_tls_version must be 1.0, 1.1, or 1.2."
+    condition     = contains(["1.2"], var.minimum_tls_version)
+    error_message = "minimum_tls_version must be 1.2. Azure Service Bus and azurerm provider >= 5.0 no longer support TLS 1.0 or 1.1."
   }
 }
 
