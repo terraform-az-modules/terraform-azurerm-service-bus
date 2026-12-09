@@ -56,3 +56,13 @@ usage: |-
   See `examples/basic`, `examples/complete` (Premium with a SystemAssigned customer managed key,
   private endpoint, network rules, lock, role assignments, diagnostic settings and subscription
   rules) and `examples/disaster-recovery` (paired namespaces with a UserAssigned customer managed key).
+
+  To use an existing key, set `customer_managed_key` (Premium only) with the key and a user assigned
+  identity you have granted `Key Vault Crypto Service Encryption User`; the module then creates no key,
+  identity or role assignment of its own and `key_vault_id` is not needed.
+
+  Upgrading with `encryption = true` and `cmk_identity_type = "SystemAssigned"`: this release grants each
+  namespace identity `Key Vault Crypto Service Encryption User` on `key_vault_id`. If you granted that role
+  yourself, remove your assignment before upgrading or adopt it with an `import {}` block for
+  `azurerm_role_assignment.system_assigned_cmk["primary"]` (and `["secondary"]`), else apply fails with
+  `RoleAssignmentExists`.

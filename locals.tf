@@ -4,15 +4,31 @@
 locals {
   name = var.custom_name != null ? var.custom_name : module.labels.id
 
-  cmk_user_assigned   = var.enabled && var.encryption && var.cmk_identity_type == "UserAssigned"
-  cmk_system_assigned = var.enabled && var.encryption && var.sku == "Premium" && var.cmk_identity_type == "SystemAssigned"
+  # customer_managed_key (an existing key and identity) takes the place of
+  # the key and identity the module creates with `encryption`.
+  cmk_customer        = var.enabled && var.customer_managed_key != null
+  module_cmk          = var.enabled && var.encryption && var.customer_managed_key == null
+  cmk_user_assigned   = local.module_cmk && var.cmk_identity_type == "UserAssigned"
+  cmk_system_assigned = local.module_cmk && var.sku == "Premium" && var.cmk_identity_type == "SystemAssigned"
+
+  cmk_key_id = (
+    local.cmk_customer ? (
+      var.customer_managed_key.key_version == null ? data.azurerm_key_vault_key.cmk[0].versionless_id :
+      format("%s/%s", data.azurerm_key_vault_key.cmk[0].versionless_id, var.customer_managed_key.key_version)
+    ) :
+    local.cmk_user_assigned ? azurerm_key_vault_key.main[0].id : null
+  )
+  cmk_identity_id = (
+    local.cmk_customer ? var.customer_managed_key.user_assigned_identity.resource_id :
+    local.cmk_user_assigned ? azurerm_user_assigned_identity.identity[0].id : null
+  )
 
   # Known at plan time, so it can drive the identity type.
-  has_user_assigned_identity = local.cmk_user_assigned || length(var.managed_identities.user_assigned_resource_ids) > 0
-  user_assigned_identity_ids = concat(
-    local.cmk_user_assigned ? [azurerm_user_assigned_identity.identity[0].id] : [],
+  has_user_assigned_identity = local.cmk_user_assigned || local.cmk_customer || length(var.managed_identities.user_assigned_resource_ids) > 0
+  user_assigned_identity_ids = distinct(concat(
+    local.cmk_user_assigned || local.cmk_customer ? [local.cmk_identity_id] : [],
     tolist(var.managed_identities.user_assigned_resource_ids),
-  )
+  ))
 
   # Namespaces this module creates. The keys are static so for_each over them
   # is known at plan time; look the resource up with local.namespace_ids.

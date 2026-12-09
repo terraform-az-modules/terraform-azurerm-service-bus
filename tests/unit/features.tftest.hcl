@@ -113,6 +113,11 @@ run "premium_system_assigned_cmk" {
     condition     = length(azurerm_user_assigned_identity.identity) == 0 && length(azurerm_servicebus_namespace.primary[0].customer_managed_key) == 0
     error_message = "SystemAssigned CMK should not create a user assigned identity or an inline key block."
   }
+
+  assert {
+    condition     = alltrue([for ra in azurerm_role_assignment.system_assigned_cmk : ra.role_definition_name == "Key Vault Crypto Service Encryption User"])
+    error_message = "The namespace identity gets only the role CMK needs (get, wrap, unwrap)."
+  }
 }
 
 run "premium_user_assigned_cmk" {
@@ -338,4 +343,99 @@ run "standard_interfaces" {
     condition     = azurerm_servicebus_namespace.primary[0].identity[0].type == "SystemAssigned, UserAssigned"
     error_message = "The namespace should keep its system assigned identity and attach the user assigned ones."
   }
+}
+
+# customer_managed_key: an existing key and identity on both namespaces,
+# nothing created for CMK by the module.
+run "customer_managed_key" {
+  command = plan
+
+  override_data {
+    target = data.azurerm_key_vault_key.cmk[0]
+    values = {
+      versionless_id = "https://kv-app-test.vault.azure.net/keys/cmk-app"
+    }
+  }
+
+  variables {
+    sku                             = "Premium"
+    capacity                        = 1
+    premium_messaging_partitions    = 1
+    enable_disaster_recovery_config = true
+    customer_managed_key = {
+      key_vault_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-app-test/providers/Microsoft.KeyVault/vaults/kv-app-test"
+      key_name              = "cmk-app"
+      key_version           = "0123456789abcdef0123456789abcdef"
+      user_assigned_identity = {
+        resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-app-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/uai-cmk"
+      }
+    }
+  }
+
+  assert {
+    condition     = azurerm_servicebus_namespace.primary[0].customer_managed_key[0].key_vault_key_id == "https://kv-app-test.vault.azure.net/keys/cmk-app/0123456789abcdef0123456789abcdef" && azurerm_servicebus_namespace.secondary[0].customer_managed_key[0].key_vault_key_id == "https://kv-app-test.vault.azure.net/keys/cmk-app/0123456789abcdef0123456789abcdef"
+    error_message = "Both namespaces must use the given key version."
+  }
+
+  assert {
+    condition     = azurerm_servicebus_namespace.primary[0].customer_managed_key[0].identity_id == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-app-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/uai-cmk"
+    error_message = "The namespace must read the key through the given identity."
+  }
+
+  assert {
+    condition     = contains(azurerm_servicebus_namespace.primary[0].identity[0].identity_ids, "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-app-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/uai-cmk")
+    error_message = "The given identity must be attached to the namespace."
+  }
+
+  assert {
+    condition     = length(azurerm_key_vault_key.main) == 0 && length(azurerm_user_assigned_identity.identity) == 0 && length(azurerm_role_assignment.identity_assigned) == 0 && length(azurerm_role_assignment.system_assigned_cmk) == 0 && length(azurerm_servicebus_namespace_customer_managed_key.main) == 0
+    error_message = "customer_managed_key must not create a key, identity, role assignment or separate CMK resource."
+  }
+}
+
+# Without key_version the namespaces follow the newest key version.
+run "customer_managed_key_versionless" {
+  command = plan
+
+  override_data {
+    target = data.azurerm_key_vault_key.cmk[0]
+    values = {
+      versionless_id = "https://kv-app-test.vault.azure.net/keys/cmk-app"
+    }
+  }
+
+  variables {
+    sku                          = "Premium"
+    capacity                     = 1
+    premium_messaging_partitions = 1
+    key_vault_id                 = null
+    customer_managed_key = {
+      key_vault_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-app-test/providers/Microsoft.KeyVault/vaults/kv-app-test"
+      key_name              = "cmk-app"
+      user_assigned_identity = {
+        resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-app-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/uai-cmk"
+      }
+    }
+  }
+
+  assert {
+    condition     = azurerm_servicebus_namespace.primary[0].customer_managed_key[0].key_vault_key_id == "https://kv-app-test.vault.azure.net/keys/cmk-app"
+    error_message = "Without key_version the namespace must use the versionless key ID."
+  }
+}
+
+run "customer_managed_key_needs_premium" {
+  command = plan
+
+  variables {
+    customer_managed_key = {
+      key_vault_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-app-test/providers/Microsoft.KeyVault/vaults/kv-app-test"
+      key_name              = "cmk-app"
+      user_assigned_identity = {
+        resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-app-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/uai-cmk"
+      }
+    }
+  }
+
+  expect_failures = [var.customer_managed_key]
 }

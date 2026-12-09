@@ -80,8 +80,8 @@ variable "key_vault_id" {
   description = "ID of the Azure Key Vault used for customer-managed keys and secrets. Required while `encryption` is true (the default)."
 
   validation {
-    condition     = !var.enabled || !var.encryption || var.key_vault_id != null
-    error_message = "key_vault_id is required while encryption is true. Set key_vault_id, or set encryption = false."
+    condition     = !var.enabled || !var.encryption || var.customer_managed_key != null || var.key_vault_id != null
+    error_message = "key_vault_id is required while encryption is true. Set key_vault_id, set customer_managed_key, or set encryption = false."
   }
 }
 
@@ -586,4 +586,41 @@ Managed identities for the Service Bus namespaces.
 - `system_assigned` - (Optional) Ask for a system assigned identity. The namespaces have always had one, so in this release it stays on whatever this is set to; `false` takes effect at the next major release.
 - `user_assigned_resource_ids` - (Optional) User assigned identity IDs to attach, in addition to the identity the module creates for a UserAssigned customer managed key.
 DESCRIPTION
+}
+
+variable "customer_managed_key" {
+  type = object({
+    key_vault_resource_id = string
+    key_name              = string
+    key_version           = optional(string, null)
+    user_assigned_identity = optional(object({
+      resource_id = string
+    }), null)
+  })
+  default     = null
+  description = <<DESCRIPTION
+Customer managed key from an existing Key Vault key (standard item 8). Default `null`. Premium SKU only.
+
+- `key_vault_resource_id` - (Required) Resource ID of the Key Vault that holds the key.
+- `key_name` - (Required) Name of the key.
+- `key_version` - (Optional) Key version. Left `null`, the namespaces follow the newest version.
+- `user_assigned_identity` - (Required) Identity that reads the key; `resource_id` is attached to the namespaces. Service Bus sets a customer managed key at creation only through a user assigned identity.
+
+The caller grants the identity access to the key (`Key Vault Crypto Service Encryption User`). When set, it takes the place of the key, identity and role assignment that `encryption` creates, and `key_vault_id` is not needed.
+DESCRIPTION
+
+  validation {
+    condition     = var.customer_managed_key == null || var.sku == "Premium"
+    error_message = "customer_managed_key needs sku = \"Premium\"."
+  }
+
+  validation {
+    condition     = var.customer_managed_key == null ? true : var.customer_managed_key.user_assigned_identity != null
+    error_message = "customer_managed_key.user_assigned_identity is required for Service Bus."
+  }
+
+  validation {
+    condition     = var.customer_managed_key == null ? true : can(regex("^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft.KeyVault/vaults/[^/]+$", var.customer_managed_key.key_vault_resource_id))
+    error_message = "customer_managed_key.key_vault_resource_id must be a Key Vault resource ID."
+  }
 }

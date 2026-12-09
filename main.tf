@@ -21,7 +21,7 @@ module "labels" {
 ## Key Vault Key - Deploy encryption key for ServiceBus content
 ##-----------------------------------------------------------------------------
 resource "azurerm_key_vault_key" "main" {
-  count           = var.enabled && var.encryption ? 1 : 0
+  count           = local.module_cmk ? 1 : 0
   depends_on      = [azurerm_role_assignment.identity_assigned]
   name            = var.resource_position_prefix ? format("cmk-key-servicebus-%s", local.name) : format("%s-cmk-key-servicebus", local.name)
   key_vault_id    = var.key_vault_id
@@ -43,7 +43,7 @@ resource "azurerm_key_vault_key" "main" {
 }
 
 resource "azurerm_role_assignment" "identity_assigned" {
-  count                = var.enabled && var.encryption && var.cmk_identity_type == "UserAssigned" ? 1 : 0
+  count                = local.cmk_user_assigned ? 1 : 0
   principal_id         = azurerm_user_assigned_identity.identity[0].principal_id
   role_definition_name = "Key Vault Crypto User"
   scope                = var.key_vault_id
@@ -54,7 +54,7 @@ resource "azurerm_role_assignment" "identity_assigned" {
 ## Managed Identity - Deploy user-assigned identity for ServiceBus encryption
 ##-----------------------------------------------------------------------------
 resource "azurerm_user_assigned_identity" "identity" {
-  count               = var.enabled && var.encryption && var.cmk_identity_type == "UserAssigned" ? 1 : 0
+  count               = local.cmk_user_assigned ? 1 : 0
   location            = var.location
   name                = var.resource_position_prefix ? format("mid-servicebus-%s", local.name) : format("%s-mid-servicebus", local.name)
   resource_group_name = var.resource_group_name
@@ -76,11 +76,12 @@ resource "azurerm_servicebus_namespace" "primary" {
   public_network_access_enabled = var.public_network_access_enabled
   minimum_tls_version           = var.minimum_tls_version
 
+  # Module key with its user assigned identity, or customer_managed_key.
   dynamic "customer_managed_key" {
-    for_each = var.enabled && var.encryption && var.sku == "Premium" && var.cmk_identity_type == "UserAssigned" ? [1] : []
+    for_each = (local.cmk_user_assigned && var.sku == "Premium") || local.cmk_customer ? [1] : []
     content {
-      key_vault_key_id                  = azurerm_key_vault_key.main[0].id
-      identity_id                       = azurerm_user_assigned_identity.identity[0].id
+      key_vault_key_id                  = local.cmk_key_id
+      identity_id                       = local.cmk_identity_id
       infrastructure_encryption_enabled = var.infrastructure_encryption_enabled
     }
   }
@@ -127,11 +128,12 @@ resource "azurerm_servicebus_namespace" "secondary" {
   public_network_access_enabled = var.public_network_access_enabled
   minimum_tls_version           = var.minimum_tls_version
 
+  # Module key with its user assigned identity, or customer_managed_key.
   dynamic "customer_managed_key" {
-    for_each = var.enabled && var.encryption && var.sku == "Premium" && var.cmk_identity_type == "UserAssigned" ? [1] : []
+    for_each = (local.cmk_user_assigned && var.sku == "Premium") || local.cmk_customer ? [1] : []
     content {
-      key_vault_key_id                  = azurerm_key_vault_key.main[0].id
-      identity_id                       = azurerm_user_assigned_identity.identity[0].id
+      key_vault_key_id                  = local.cmk_key_id
+      identity_id                       = local.cmk_identity_id
       infrastructure_encryption_enabled = var.infrastructure_encryption_enabled
     }
   }
@@ -183,7 +185,7 @@ resource "azurerm_servicebus_namespace_authorization_rule" "main" {
 resource "azurerm_role_assignment" "system_assigned_cmk" {
   for_each             = local.cmk_system_assigned ? toset(local.namespace_keys) : toset([])
   principal_id         = local.namespace_principal_ids[each.key]
-  role_definition_name = "Key Vault Crypto User"
+  role_definition_name = "Key Vault Crypto Service Encryption User"
   scope                = var.key_vault_id
 }
 
