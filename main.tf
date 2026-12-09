@@ -234,9 +234,11 @@ resource "azurerm_servicebus_topic_authorization_rule" "main" {
 }
 
 resource "azurerm_servicebus_subscription" "main" {
-  count                                     = var.enabled ? length(local.topic_subscriptions) : 0
-  name                                      = local.topic_subscriptions[count.index].name
-  topic_id                                  = azurerm_servicebus_topic.main[count.index].id
+  count = var.enabled ? length(local.topic_subscriptions) : 0
+  name  = local.topic_subscriptions[count.index].name
+  topic_id = {
+    for t in azurerm_servicebus_topic.main : t.name => t.id
+  }[local.topic_subscriptions[count.index].topic_name]
   max_delivery_count                        = local.topic_subscriptions[count.index].max_delivery_count
   auto_delete_on_idle                       = local.topic_subscriptions[count.index].auto_delete_on_idle
   default_message_ttl                       = local.topic_subscriptions[count.index].default_message_ttl
@@ -314,9 +316,11 @@ resource "azurerm_servicebus_queue" "main" {
 }
 
 resource "azurerm_servicebus_queue_authorization_rule" "main" {
-  count      = var.enabled ? length(local.queue_authorization_rules) : 0
-  name       = local.queue_authorization_rules[count.index].name
-  queue_id   = azurerm_servicebus_queue.main[count.index].id
+  count = var.enabled ? length(local.queue_authorization_rules) : 0
+  name  = local.queue_authorization_rules[count.index].name
+  queue_id = {
+    for q in azurerm_servicebus_queue.main : q.name => q.id
+  }[local.queue_authorization_rules[count.index].queue_name]
   listen     = contains(local.queue_authorization_rules[count.index].rights, "listen") ? true : false
   send       = contains(local.queue_authorization_rules[count.index].rights, "send") ? true : false
   manage     = contains(local.queue_authorization_rules[count.index].rights, "manage") ? true : false

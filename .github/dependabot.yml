@@ -34,7 +34,7 @@ updates:
     # Overrides default major/minor/patch labels
     labels:
       - "dependencies"
-    # Allow up to 3 open pull requests for pip dependencies
+    # Allow up to 3 open pull requests
     open-pull-requests-limit: 3
 
   - package-ecosystem: "terraform" # See documentation for possible values
@@ -51,5 +51,39 @@ updates:
     # Overrides default major/minor/patch labels
     labels:
       - "dependencies"
-    # Allow up to 3 open pull requests for pip dependencies
+    # Allow up to 3 open pull requests
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: "terraform" # See documentation for possible values
+    directory: "/examples/basic" # Location of package manifests
+    schedule:
+      interval: "daily"
+    # Add assignees
+    assignees:
+      - "clouddrove-ci"
+    # Add reviewer
+    reviewers:
+      - "approvers"
+      - "Crew"
+    # Overrides default major/minor/patch labels
+    labels:
+      - "dependencies"
+    # Allow up to 3 open pull requests
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: "terraform" # See documentation for possible values
+    directory: "/examples/disaster-recovery" # Location of package manifests
+    schedule:
+      interval: "daily"
+    # Add assignees
+    assignees:
+      - "clouddrove-ci"
+    # Add reviewer
+    reviewers:
+      - "approvers"
+      - "Crew"
+    # Overrides default major/minor/patch labels
+    labels:
+      - "dependencies"
+    # Allow up to 3 open pull requests
     open-pull-requests-limit: 3

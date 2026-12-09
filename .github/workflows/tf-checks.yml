@@ -4,8 +4,16 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
 # Update 'Job name' and 'working_directory' as needed based on the module structure.
+  basic-example:
+    uses: clouddrove/github-shared-workflows/.github/workflows/smurf-tf-checks.yml@v2
+    with:
+      working_directory: './examples/basic/'
+
   complete-example:
     uses: clouddrove/github-shared-workflows/.github/workflows/smurf-tf-checks.yml@v2
     with:

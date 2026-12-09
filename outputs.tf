@@ -3,17 +3,17 @@
 ##-----------------------------------------------------------------------------
 output "servicebus_primary_namespace_id" {
   description = "The Service Bus Primary Namespace ID."
-  value       = azurerm_servicebus_namespace.primary[0].id
+  value       = one(azurerm_servicebus_namespace.primary[*].id)
 }
 
 output "servicebus_primary_namespace_name" {
   description = "The Service Bus Primary Namespace Name."
-  value       = azurerm_servicebus_namespace.primary[0].name
+  value       = one(azurerm_servicebus_namespace.primary[*].name)
 }
 
 output "servicebus_primary_namespace_endpoint" {
   description = "The URL to access the Service Bus Primary Namespace."
-  value       = azurerm_servicebus_namespace.primary[0].endpoint
+  value       = one(azurerm_servicebus_namespace.primary[*].endpoint)
 }
 
 output "servicebus_secondary_namespace_id" {

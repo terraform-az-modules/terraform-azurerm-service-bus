@@ -29,7 +29,7 @@ prerequisites:
 providers:
   - name: azurerm
     url: https://registry.terraform.io/providers/hashicorp/azurerm/latest
-    version: ">= 4.0"
+    version: ">= 4.31.0"
 
 description: |-
   Terraform module to create and manage Service Bus on Azure.
@@ -39,6 +39,19 @@ usage: |-
 
   ```hcl
   module "service-bus" {
-    source = "../../"
+    source              = "terraform-az-modules/service-bus/azurerm"
+    version             = "2.0.0"
+    name                = "app"
+    environment         = "test"
+    resource_group_name = "rg-app-test"
+    location            = "centralindia"
+    sku                 = "Standard"
+    encryption          = false
+
+    queues = [{ name = "queue1" }]
+    topics = [{ name = "topic1", subscriptions = [{ name = "subs1" }] }]
   }
   ```
+
+  See `examples/basic`, `examples/complete` (Premium with a customer managed key) and
+  `examples/disaster-recovery` (paired namespaces).

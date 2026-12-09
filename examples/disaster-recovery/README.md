@@ -10,8 +10,8 @@ This directory contains an example usage of the **terraform-azure-servicebus**. 
 
 | Name      | Version   |
 |-----------|-----------|
-| Terraform | >= 1.6.6  |
-| Azurerm   | >= 3.116.0|
+| Terraform | >= 1.10.0 |
+| Azurerm   | >= 4.31.0 |
 
 ---
 
