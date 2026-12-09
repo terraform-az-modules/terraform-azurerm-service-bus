@@ -62,7 +62,8 @@ usage: |-
   identity or role assignment of its own and `key_vault_id` is not needed.
 
   Upgrading with `encryption = true` and `cmk_identity_type = "SystemAssigned"`: this release grants each
-  namespace identity `Key Vault Crypto Service Encryption User` on `key_vault_id`. If you granted that role
-  yourself, remove your assignment before upgrading or adopt it with an `import {}` block for
+  namespace identity `Key Vault Crypto Service Encryption User` on the key it creates, not the whole vault.
+  A grant you made on the vault does not conflict; you can remove it after upgrading. If you granted that
+  role on the key itself, remove your assignment before upgrading or adopt it with an `import {}` block for
   `azurerm_role_assignment.system_assigned_cmk["primary"]` (and `["secondary"]`), else apply fails with
   `RoleAssignmentExists`.

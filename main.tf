@@ -180,13 +180,14 @@ resource "azurerm_servicebus_namespace_authorization_rule" "main" {
 
 ##-----------------------------------------------------------------------------
 ## Customer managed key with the namespaces' system assigned identities.
-## Each namespace identity gets key access first, then the key is set.
+## Each namespace identity gets access to this one key (not the whole vault)
+## first, then the key is set.
 ##-----------------------------------------------------------------------------
 resource "azurerm_role_assignment" "system_assigned_cmk" {
   for_each             = local.cmk_system_assigned ? toset(local.namespace_keys) : toset([])
   principal_id         = local.namespace_principal_ids[each.key]
   role_definition_name = "Key Vault Crypto Service Encryption User"
-  scope                = var.key_vault_id
+  scope                = azurerm_key_vault_key.main[0].resource_versionless_id
 }
 
 resource "azurerm_servicebus_namespace_customer_managed_key" "main" {

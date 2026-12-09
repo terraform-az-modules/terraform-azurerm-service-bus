@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Upgrade note
-- `encryption = true` with `cmk_identity_type = "SystemAssigned"`: the module now grants each namespace identity `Key Vault Crypto Service Encryption User` on `key_vault_id` (`azurerm_role_assignment.system_assigned_cmk["primary"]`, `["secondary"]` with disaster recovery). If you granted that role yourself, remove your assignment before upgrading or adopt it with an `import {}` block, else apply fails with `RoleAssignmentExists`.
+- `encryption = true` with `cmk_identity_type = "SystemAssigned"`: the module now grants each namespace identity `Key Vault Crypto Service Encryption User` on the key it creates, not the whole vault (`azurerm_role_assignment.system_assigned_cmk["primary"]`, `["secondary"]` with disaster recovery). A grant you made on the vault does not conflict; you can remove it after upgrading. If you granted that role on the key itself, remove your assignment before upgrading or adopt it with an `import {}` block, else apply fails with `RoleAssignmentExists`.
 
 ## [v2.0.0] - 2026-08-25
 ### :bug: Bug Fixes

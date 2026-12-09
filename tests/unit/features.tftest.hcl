@@ -8,6 +8,15 @@ mock_provider "azurerm" {
       }
     }
   }
+
+  mock_resource "azurerm_key_vault_key" {
+    defaults = {
+      id                      = "https://kv-app-test.vault.azure.net/keys/app-test-cmk-key-servicebus/00000000000000000000000000000000"
+      versionless_id          = "https://kv-app-test.vault.azure.net/keys/app-test-cmk-key-servicebus"
+      resource_id             = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-app-test/providers/Microsoft.KeyVault/vaults/kv-app-test/keys/app-test-cmk-key-servicebus/versions/00000000000000000000000000000000"
+      resource_versionless_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-app-test/providers/Microsoft.KeyVault/vaults/kv-app-test/keys/app-test-cmk-key-servicebus"
+    }
+  }
 }
 
 variables {
@@ -95,7 +104,7 @@ run "queues_and_topics" {
 }
 
 run "premium_system_assigned_cmk" {
-  command = plan
+  command = apply
 
   variables {
     sku                          = "Premium"
@@ -117,6 +126,11 @@ run "premium_system_assigned_cmk" {
   assert {
     condition     = alltrue([for ra in azurerm_role_assignment.system_assigned_cmk : ra.role_definition_name == "Key Vault Crypto Service Encryption User"])
     error_message = "The namespace identity gets only the role CMK needs (get, wrap, unwrap)."
+  }
+
+  assert {
+    condition     = alltrue([for ra in azurerm_role_assignment.system_assigned_cmk : ra.scope == azurerm_key_vault_key.main[0].resource_versionless_id && ra.scope != var.key_vault_id])
+    error_message = "The namespace identity gets key access on the one CMK key, not the whole vault."
   }
 }
 
@@ -263,7 +277,7 @@ run "subscription_rules" {
 }
 
 run "system_assigned_cmk_with_disaster_recovery" {
-  command = plan
+  command = apply
 
   variables {
     sku                             = "Premium"
@@ -279,8 +293,8 @@ run "system_assigned_cmk_with_disaster_recovery" {
   }
 
   assert {
-    condition     = length(azurerm_role_assignment.system_assigned_cmk) == 2 && alltrue([for r in azurerm_role_assignment.system_assigned_cmk : r.scope == var.key_vault_id])
-    error_message = "Each namespace identity should get key access on the key vault."
+    condition     = length(azurerm_role_assignment.system_assigned_cmk) == 2 && alltrue([for r in azurerm_role_assignment.system_assigned_cmk : r.scope == azurerm_key_vault_key.main[0].resource_versionless_id])
+    error_message = "Each namespace identity should get access to the CMK key only."
   }
 }
 
