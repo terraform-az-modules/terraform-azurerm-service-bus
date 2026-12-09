@@ -5,17 +5,20 @@
 ##-----------------------------------------------------------------------------
 
 ##-----------------------------------------------------------------------------
-## Management lock on each namespace
+## Management lock on each namespace. Only CanNotDelete: a ReadOnly lock
+## blocks the listKeys call the provider makes to read authorization rule
+## keys, so every later plan would fail.
 ##-----------------------------------------------------------------------------
 resource "azurerm_management_lock" "this" {
   for_each   = var.lock != null ? toset(local.namespace_keys) : toset([])
   name       = coalesce(var.lock.name, "lock-${var.lock.kind}")
   scope      = local.namespace_ids[each.key]
   lock_level = var.lock.kind
-  notes      = var.lock.kind == "CanNotDelete" ? "Cannot delete the resource or its child resources." : "Cannot delete or modify the resource or its child resources."
+  notes      = "Cannot delete the resource or its child resources."
 
   depends_on = [
     azurerm_role_assignment.this,
+    azurerm_role_assignment.secondary,
     azurerm_monitor_diagnostic_setting.this,
     azurerm_private_endpoint.this,
     azurerm_servicebus_namespace_customer_managed_key.main,
@@ -24,6 +27,7 @@ resource "azurerm_management_lock" "this" {
     azurerm_servicebus_namespace_authorization_rule.main,
     azurerm_servicebus_topic.main,
     azurerm_servicebus_queue.main,
+    azurerm_servicebus_subscription.main,
     azurerm_servicebus_subscription_rule.main,
     azurerm_servicebus_queue_authorization_rule.main,
     azurerm_servicebus_topic_authorization_rule.main,
@@ -31,12 +35,28 @@ resource "azurerm_management_lock" "this" {
 }
 
 ##-----------------------------------------------------------------------------
-## Azure RBAC role assignments on the primary namespace
+## Azure RBAC role assignments on the primary namespace, and the same ones on
+## the secondary with Geo-DR, so clients keep access after a failover.
 ##-----------------------------------------------------------------------------
 resource "azurerm_role_assignment" "this" {
   for_each = var.enabled ? var.role_assignments : {}
 
   scope                                  = azurerm_servicebus_namespace.primary[0].id
+  principal_id                           = each.value.principal_id
+  role_definition_id                     = strcontains(lower(each.value.role_definition_id_or_name), lower(local.role_definition_resource_substring)) ? each.value.role_definition_id_or_name : null
+  role_definition_name                   = strcontains(lower(each.value.role_definition_id_or_name), lower(local.role_definition_resource_substring)) ? null : each.value.role_definition_id_or_name
+  condition                              = each.value.condition
+  condition_version                      = each.value.condition_version
+  description                            = each.value.description
+  delegated_managed_identity_resource_id = each.value.delegated_managed_identity_resource_id
+  principal_type                         = each.value.principal_type
+  skip_service_principal_aad_check       = each.value.skip_service_principal_aad_check
+}
+
+resource "azurerm_role_assignment" "secondary" {
+  for_each = var.enabled && var.enable_disaster_recovery_config ? var.role_assignments : {}
+
+  scope                                  = azurerm_servicebus_namespace.secondary[0].id
   principal_id                           = each.value.principal_id
   role_definition_id                     = strcontains(lower(each.value.role_definition_id_or_name), lower(local.role_definition_resource_substring)) ? each.value.role_definition_id_or_name : null
   role_definition_name                   = strcontains(lower(each.value.role_definition_id_or_name), lower(local.role_definition_resource_substring)) ? null : each.value.role_definition_id_or_name
@@ -93,7 +113,9 @@ resource "azurerm_monitor_diagnostic_setting" "this" {
 }
 
 ##-----------------------------------------------------------------------------
-## Private endpoints on the primary namespace
+## Private endpoints on the primary namespace. With Geo-DR the secondary is in
+## another region and needs a subnet there: the caller adds its private
+## endpoint with the servicebus_secondary_namespace_id output.
 ##-----------------------------------------------------------------------------
 resource "azurerm_private_endpoint" "this" {
   for_each = var.enabled ? var.private_endpoints : {}

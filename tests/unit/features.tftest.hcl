@@ -9,6 +9,13 @@ mock_provider "azurerm" {
     }
   }
 
+  mock_resource "azurerm_user_assigned_identity" {
+    defaults = {
+      id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-app-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/app-test-mid-servicebus"
+      principal_id = "44444444-4444-4444-4444-444444444444"
+    }
+  }
+
   mock_resource "azurerm_key_vault_key" {
     defaults = {
       id                      = "https://kv-app-test.vault.azure.net/keys/app-test-cmk-key-servicebus/00000000000000000000000000000000"
@@ -135,7 +142,8 @@ run "premium_system_assigned_cmk" {
 }
 
 run "premium_user_assigned_cmk" {
-  command = plan
+  command   = apply
+  state_key = "premium_user_assigned_cmk"
 
   variables {
     sku                          = "Premium"
@@ -151,6 +159,16 @@ run "premium_user_assigned_cmk" {
   assert {
     condition     = length(azurerm_servicebus_namespace_customer_managed_key.main) == 0
     error_message = "UserAssigned CMK should not use the separate CMK resource."
+  }
+
+  assert {
+    condition     = azurerm_role_assignment.identity_assigned[0].role_definition_name == "Key Vault Crypto Service Encryption User"
+    error_message = "The CMK identity gets only the role CMK needs (get, wrap, unwrap)."
+  }
+
+  assert {
+    condition     = azurerm_role_assignment.identity_assigned[0].scope == azurerm_key_vault_key.main[0].resource_versionless_id && azurerm_role_assignment.identity_assigned[0].scope != var.key_vault_id
+    error_message = "The CMK identity gets key access on the one CMK key, not the whole vault."
   }
 }
 
@@ -339,6 +357,11 @@ run "standard_interfaces" {
   }
 
   assert {
+    condition     = length(azurerm_role_assignment.secondary) == 2 && azurerm_role_assignment.secondary["receiver"].role_definition_name == "Azure Service Bus Data Receiver" && azurerm_role_assignment.secondary["by_id"].principal_id == "22222222-2222-2222-2222-222222222222"
+    error_message = "With Geo-DR the secondary namespace should get the same role assignments."
+  }
+
+  assert {
     condition     = azurerm_role_assignment.this["receiver"].role_definition_name == "Azure Service Bus Data Receiver" && azurerm_role_assignment.this["by_id"].role_definition_id == "/providers/Microsoft.Authorization/roleDefinitions/69a216fc-b8fb-44d8-bc22-1f3c2cd27a39"
     error_message = "Role names and role definition IDs should go to the right argument."
   }
@@ -452,4 +475,35 @@ run "customer_managed_key_needs_premium" {
   }
 
   expect_failures = [var.customer_managed_key]
+}
+
+# A ReadOnly lock blocks listKeys, which the provider calls to read the
+# authorization rule keys, so it is rejected.
+run "lock_read_only_rejected" {
+  command = plan
+
+  variables {
+    lock = { kind = "ReadOnly" }
+  }
+
+  expect_failures = [var.lock]
+}
+
+# No secondary role assignments without Geo-DR.
+run "role_assignments_primary_only" {
+  command = plan
+
+  variables {
+    role_assignments = {
+      receiver = {
+        role_definition_id_or_name = "Azure Service Bus Data Receiver"
+        principal_id               = "11111111-1111-1111-1111-111111111111"
+      }
+    }
+  }
+
+  assert {
+    condition     = length(azurerm_role_assignment.this) == 1 && length(azurerm_role_assignment.secondary) == 0
+    error_message = "Without Geo-DR only the primary namespace gets role assignments."
+  }
 }

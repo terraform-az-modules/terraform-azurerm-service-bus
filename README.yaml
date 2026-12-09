@@ -67,3 +67,11 @@ usage: |-
   role on the key itself, remove your assignment before upgrading or adopt it with an `import {}` block for
   `azurerm_role_assignment.system_assigned_cmk["primary"]` (and `["secondary"]`), else apply fails with
   `RoleAssignmentExists`.
+
+  Upgrading with `encryption = true` and `cmk_identity_type = "UserAssigned"` (the default): the module's
+  CMK identity now gets `Key Vault Crypto Service Encryption User` on the key, not `Key Vault Crypto User`
+  on the vault. Terraform replaces `azurerm_role_assignment.identity_assigned` in one apply.
+
+  With Geo-DR, `role_assignments` are made on both namespaces. `private_endpoints` cover the primary only;
+  add the secondary's private endpoint in its region with the `servicebus_secondary_namespace_id` output.
+  `lock.kind` accepts only `CanNotDelete` (a ReadOnly lock blocks the provider's `listKeys` calls).

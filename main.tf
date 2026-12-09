@@ -22,7 +22,6 @@ module "labels" {
 ##-----------------------------------------------------------------------------
 resource "azurerm_key_vault_key" "main" {
   count           = local.module_cmk ? 1 : 0
-  depends_on      = [azurerm_role_assignment.identity_assigned]
   name            = var.resource_position_prefix ? format("cmk-key-servicebus-%s", local.name) : format("%s-cmk-key-servicebus", local.name)
   key_vault_id    = var.key_vault_id
   key_type        = var.key_type
@@ -42,12 +41,13 @@ resource "azurerm_key_vault_key" "main" {
   }
 }
 
+# The CMK identity gets only what CMK needs (get, wrap, unwrap) on the one
+# key the module creates, not the whole vault.
 resource "azurerm_role_assignment" "identity_assigned" {
   count                = local.cmk_user_assigned ? 1 : 0
   principal_id         = azurerm_user_assigned_identity.identity[0].principal_id
-  role_definition_name = "Key Vault Crypto User"
-  scope                = var.key_vault_id
-  depends_on           = [azurerm_user_assigned_identity.identity]
+  role_definition_name = "Key Vault Crypto Service Encryption User"
+  scope                = azurerm_key_vault_key.main[0].resource_versionless_id
 }
 
 ##-----------------------------------------------------------------------------
@@ -113,7 +113,7 @@ resource "azurerm_servicebus_namespace" "primary" {
   }
 
   tags       = module.labels.tags
-  depends_on = [azurerm_key_vault_key.main]
+  depends_on = [azurerm_key_vault_key.main, azurerm_role_assignment.identity_assigned]
 }
 
 resource "azurerm_servicebus_namespace" "secondary" {
@@ -165,7 +165,7 @@ resource "azurerm_servicebus_namespace" "secondary" {
   }
 
   tags       = module.labels.tags
-  depends_on = [azurerm_servicebus_namespace.primary]
+  depends_on = [azurerm_servicebus_namespace.primary, azurerm_role_assignment.identity_assigned]
 }
 
 resource "azurerm_servicebus_namespace_authorization_rule" "main" {
@@ -212,7 +212,13 @@ resource "azurerm_servicebus_namespace_disaster_recovery_config" "main" {
   name                 = format(var.resource_position_prefix ? "servicebus-disaster-recovery-%s" : "%s-disaster-recovery-servicebus", local.name)
   primary_namespace_id = azurerm_servicebus_namespace.primary[0].id
   partner_namespace_id = azurerm_servicebus_namespace.secondary[0].id
-  depends_on           = [azurerm_servicebus_namespace.primary, azurerm_servicebus_namespace.secondary]
+  # Pair only after both namespaces have their customer managed key.
+  depends_on = [
+    azurerm_servicebus_namespace.primary,
+    azurerm_servicebus_namespace.secondary,
+    azurerm_servicebus_namespace_customer_managed_key.main,
+    azurerm_servicebus_namespace_customer_managed_key.secondary,
+  ]
 }
 
 resource "azurerm_servicebus_topic" "main" {

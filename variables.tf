@@ -432,13 +432,13 @@ variable "lock" {
   description = <<DESCRIPTION
 Management lock on the Service Bus namespaces (primary, and secondary with Geo-DR). Default `null` (no lock).
 
-- `kind` - (Required) `CanNotDelete` or `ReadOnly`.
+- `kind` - (Required) `CanNotDelete`. `ReadOnly` is not allowed: it blocks the `listKeys` call the provider makes to read authorization rule keys, so every later plan fails.
 - `name` - (Optional) Lock name. Defaults to `lock-<kind>`.
 DESCRIPTION
 
   validation {
-    condition     = var.lock == null || contains(["CanNotDelete", "ReadOnly"], try(var.lock.kind, ""))
-    error_message = "lock.kind must be CanNotDelete or ReadOnly."
+    condition     = var.lock == null || try(var.lock.kind, "") == "CanNotDelete"
+    error_message = "lock.kind must be CanNotDelete. A ReadOnly lock blocks the listKeys call the provider makes on every plan."
   }
 }
 
@@ -456,7 +456,7 @@ variable "role_assignments" {
   default     = {}
   nullable    = false
   description = <<DESCRIPTION
-Azure RBAC role assignments on the primary Service Bus namespace, keyed by any static name.
+Azure RBAC role assignments on the primary Service Bus namespace, keyed by any static name. With `enable_disaster_recovery_config` the same assignments are made on the secondary namespace, so clients keep access after a failover.
 
 - `role_definition_id_or_name` - (Required) Role definition ID (`/providers/Microsoft.Authorization/roleDefinitions/...`) or built-in role name, e.g. `Azure Service Bus Data Receiver`.
 - `principal_id` - (Required) Object ID of the user, group or service principal.
@@ -546,7 +546,7 @@ variable "private_endpoints" {
   default     = {}
   nullable    = false
   description = <<DESCRIPTION
-Private endpoints on the primary Service Bus namespace (subresource `namespace`), keyed by any static name. Service Bus private endpoints need sku = Premium.
+Private endpoints on the primary Service Bus namespace (subresource `namespace`), keyed by any static name. Service Bus private endpoints need sku = Premium. With `enable_disaster_recovery_config` the secondary namespace is in another region and gets no private endpoint from this input: add one in that region with the `servicebus_secondary_namespace_id` output, else clients cannot reach the alias after a failover while public network access is off.
 
 - `name` - (Optional) Endpoint name. Defaults to a name built from the key and the module name.
 - `subnet_resource_id` - (Required) Subnet for the endpoint.
