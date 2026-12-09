@@ -76,3 +76,85 @@ run "disabled" {
     error_message = "Namespace outputs should be null when enabled is false."
   }
 }
+
+# Only the required inputs: encryption defaults to true, so key_vault_id is
+# needed. Before the validation this failed later at plan with
+# "scope is required" on the key vault role assignment.
+run "required_inputs_only" {
+  command = plan
+
+  variables {
+    key_vault_id = null
+  }
+
+  expect_failures = [var.key_vault_id]
+}
+
+run "disaster_recovery_needs_premium" {
+  command = plan
+
+  variables {
+    enable_disaster_recovery_config = true
+  }
+
+  expect_failures = [var.enable_disaster_recovery_config]
+}
+
+run "capacity_must_match_sku" {
+  command = plan
+
+  variables {
+    capacity = 1
+  }
+
+  expect_failures = [var.capacity]
+}
+
+run "private_endpoints_need_premium" {
+  command = plan
+
+  variables {
+    private_endpoints = {
+      pe1 = {
+        subnet_resource_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-app-test/providers/Microsoft.Network/virtualNetworks/vnet-app-test/subnets/snet-pe"
+      }
+    }
+  }
+
+  expect_failures = [var.private_endpoints]
+}
+
+run "subscription_rule_needs_one_filter" {
+  command = plan
+
+  variables {
+    encryption = false
+    topics = [{
+      name = "topic1"
+      subscriptions = [{
+        name  = "subs1"
+        rules = [{ name = "no_filter" }]
+      }]
+    }]
+  }
+
+  expect_failures = [var.topics]
+}
+
+run "standard_outputs" {
+  command = plan
+
+  variables {
+    encryption = false
+  }
+
+  assert {
+    condition     = length(azurerm_management_lock.this) == 0 && length(azurerm_role_assignment.this) == 0 && length(azurerm_monitor_diagnostic_setting.this) == 0 && length(azurerm_private_endpoint.this) == 0
+    error_message = "No lock, role assignment, diagnostic setting or private endpoint by default."
+  }
+
+  assert {
+    condition     = output.name == azurerm_servicebus_namespace.primary[0].name
+    error_message = "Output name should be the primary namespace name."
+  }
+}

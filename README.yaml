@@ -53,5 +53,6 @@ usage: |-
   }
   ```
 
-  See `examples/basic`, `examples/complete` (Premium with a customer managed key) and
-  `examples/disaster-recovery` (paired namespaces).
+  See `examples/basic`, `examples/complete` (Premium with a SystemAssigned customer managed key,
+  private endpoint, network rules, lock, role assignments, diagnostic settings and subscription
+  rules) and `examples/disaster-recovery` (paired namespaces with a UserAssigned customer managed key).

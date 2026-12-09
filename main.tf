@@ -104,10 +104,11 @@ resource "azurerm_servicebus_namespace" "primary" {
     }
   }
 
+  # The namespaces have always had a system assigned identity; it stays on
+  # until the next major release (see var.managed_identities).
   identity {
-    type = var.enabled && var.encryption && var.cmk_identity_type == "UserAssigned" ? "SystemAssigned, UserAssigned" : "SystemAssigned"
-
-    identity_ids = var.enabled && var.encryption && var.cmk_identity_type == "UserAssigned" ? [azurerm_user_assigned_identity.identity[0].id] : null
+    type         = local.has_user_assigned_identity ? "SystemAssigned, UserAssigned" : "SystemAssigned"
+    identity_ids = local.has_user_assigned_identity ? local.user_assigned_identity_ids : null
   }
 
   tags       = module.labels.tags
@@ -154,10 +155,11 @@ resource "azurerm_servicebus_namespace" "secondary" {
     }
   }
 
+  # The namespaces have always had a system assigned identity; it stays on
+  # until the next major release (see var.managed_identities).
   identity {
-    type = var.enabled && var.encryption && var.cmk_identity_type == "UserAssigned" ? "SystemAssigned, UserAssigned" : "SystemAssigned"
-
-    identity_ids = var.enabled && var.encryption && var.cmk_identity_type == "UserAssigned" ? [azurerm_user_assigned_identity.identity[0].id] : null
+    type         = local.has_user_assigned_identity ? "SystemAssigned, UserAssigned" : "SystemAssigned"
+    identity_ids = local.has_user_assigned_identity ? local.user_assigned_identity_ids : null
   }
 
   tags       = module.labels.tags
@@ -174,11 +176,31 @@ resource "azurerm_servicebus_namespace_authorization_rule" "main" {
   depends_on   = [azurerm_servicebus_namespace.primary]
 }
 
+##-----------------------------------------------------------------------------
+## Customer managed key with the namespaces' system assigned identities.
+## Each namespace identity gets key access first, then the key is set.
+##-----------------------------------------------------------------------------
+resource "azurerm_role_assignment" "system_assigned_cmk" {
+  for_each             = local.cmk_system_assigned ? toset(local.namespace_keys) : toset([])
+  principal_id         = local.namespace_principal_ids[each.key]
+  role_definition_name = "Key Vault Crypto User"
+  scope                = var.key_vault_id
+}
+
 resource "azurerm_servicebus_namespace_customer_managed_key" "main" {
-  count                             = var.enabled && var.encryption && var.sku == "Premium" && var.cmk_identity_type == "SystemAssigned" ? 1 : 0
+  count                             = local.cmk_system_assigned ? 1 : 0
   namespace_id                      = azurerm_servicebus_namespace.primary[0].id
   key_vault_key_id                  = azurerm_key_vault_key.main[0].id
   infrastructure_encryption_enabled = var.infrastructure_encryption_enabled
+  depends_on                        = [azurerm_role_assignment.system_assigned_cmk]
+}
+
+resource "azurerm_servicebus_namespace_customer_managed_key" "secondary" {
+  count                             = local.cmk_system_assigned && var.enable_disaster_recovery_config ? 1 : 0
+  namespace_id                      = azurerm_servicebus_namespace.secondary[0].id
+  key_vault_key_id                  = azurerm_key_vault_key.main[0].id
+  infrastructure_encryption_enabled = var.infrastructure_encryption_enabled
+  depends_on                        = [azurerm_role_assignment.system_assigned_cmk]
 }
 
 
@@ -266,17 +288,15 @@ resource "azurerm_servicebus_subscription_rule" "main" {
   count = var.enabled ? length(local.topic_subscription_rules) : 0
   name  = local.topic_subscription_rules[count.index].name
   subscription_id = {
-    for s in azurerm_servicebus_subscription.main : "${s.topic_name}-${s.name}" => s.id
-  }["${local.topic_subscription_rules[count.index].topic_name}-${local.topic_subscription_rules[count.index].subscription_name}"]
+    for i, s in local.topic_subscriptions : "${s.topic_name}/${s.name}" => azurerm_servicebus_subscription.main[i].id
+  }["${local.topic_subscription_rules[count.index].topic_name}/${local.topic_subscription_rules[count.index].subscription_name}"]
 
-  filter_type = local.topic_subscription_rules[count.index].sql_filter != "" ? "SqlFilter" : null
-
-  sql_filter = local.topic_subscription_rules[count.index].sql_filter
-
-  action = local.topic_subscription_rules[count.index].action
+  filter_type = local.topic_subscription_rules[count.index].correlation_filter != null ? "CorrelationFilter" : "SqlFilter"
+  sql_filter  = local.topic_subscription_rules[count.index].correlation_filter != null ? null : local.topic_subscription_rules[count.index].sql_filter
+  action      = local.topic_subscription_rules[count.index].action
 
   dynamic "correlation_filter" {
-    for_each = local.topic_subscription_rules[count.index].correlation_filter == "CorrelationFilter" && local.topic_subscription_rules[count.index].correlation_filter != null ? [local.topic_subscription_rules[count.index].correlation_filter] : []
+    for_each = local.topic_subscription_rules[count.index].correlation_filter != null ? [local.topic_subscription_rules[count.index].correlation_filter] : []
     content {
       content_type        = correlation_filter.value.content_type
       correlation_id      = correlation_filter.value.correlation_id
@@ -328,7 +348,7 @@ resource "azurerm_servicebus_queue_authorization_rule" "main" {
 }
 
 #------------------------------------------------------------------
-# azurerm monitoring diagnostics  - Default is "false"
+# azurerm monitoring diagnostics (deprecated enable_diagnostic) - Default is "false"
 #------------------------------------------------------------------
 resource "azurerm_monitor_diagnostic_setting" "primary_diag" {
   count = var.enabled && var.enable_diagnostic ? 1 : 0
@@ -360,7 +380,7 @@ resource "azurerm_monitor_diagnostic_setting" "primary_diag" {
 }
 
 #------------------------------------------------------------------
-# azurerm monitoring diagnostics (Secondary)  - Default is "false" 
+# azurerm monitoring diagnostics (Secondary)  - Default is "false"
 #------------------------------------------------------------------
 resource "azurerm_monitor_diagnostic_setting" "secondary_diag" {
   count = var.enabled && var.enable_diagnostic && var.enable_disaster_recovery_config ? 1 : 0

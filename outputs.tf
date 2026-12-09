@@ -120,3 +120,37 @@ output "servicebus_topic_authorization" {
     }
   }
 }
+
+##-----------------------------------------------------------------------------
+## Standard outputs (Azure module standard item 2)
+##-----------------------------------------------------------------------------
+output "resource_id" {
+  description = "The ID of the primary Service Bus namespace."
+  value       = one(azurerm_servicebus_namespace.primary[*].id)
+}
+
+output "name" {
+  description = "The name of the primary Service Bus namespace."
+  value       = one(azurerm_servicebus_namespace.primary[*].name)
+}
+
+output "resource" {
+  description = "The whole primary Service Bus namespace object. Sensitive: it holds the default connection strings and keys."
+  value       = one(azurerm_servicebus_namespace.primary[*])
+  sensitive   = true
+}
+
+output "private_endpoints" {
+  description = "Map of the private endpoints created on the primary namespace, keyed like var.private_endpoints, with their IDs and private IP addresses."
+  value = {
+    for k, v in azurerm_private_endpoint.this : k => {
+      id                 = v.id
+      private_ip_address = try(v.private_service_connection[0].private_ip_address, null)
+    }
+  }
+}
+
+output "servicebus_secondary_namespace_cmk_id" {
+  description = "The Secondary Namespace Customer Managed Key ID (SystemAssigned CMK with Geo-DR)."
+  value       = try(azurerm_servicebus_namespace_customer_managed_key.secondary[0].id, null)
+}

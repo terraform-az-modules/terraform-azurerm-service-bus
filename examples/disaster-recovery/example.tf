@@ -13,13 +13,13 @@ locals {
   label_order = ["name", "environment", "location"]
 }
 
-##----------------------------------------------------------------------------- 
+##-----------------------------------------------------------------------------
 ## Resource Group
 ##-----------------------------------------------------------------------------
 
 module "resource_group" {
   source                   = "terraform-az-modules/resource-group/azurerm"
-  version                  = "1.0.3"
+  version                  = "1.0.4"
   name                     = local.name
   environment              = local.environment
   label_order              = local.label_order
@@ -27,13 +27,13 @@ module "resource_group" {
   resource_position_prefix = false
 }
 
-##----------------------------------------------------------------------------- 
+##-----------------------------------------------------------------------------
 ## Vnet
 ##-----------------------------------------------------------------------------
 
 module "vnet" {
   source              = "terraform-az-modules/vnet/azurerm"
-  version             = "1.0.3"
+  version             = "1.0.4"
   name                = local.name
   environment         = local.environment
   label_order         = local.label_order
@@ -42,13 +42,13 @@ module "vnet" {
   address_spaces      = ["10.0.0.0/16"]
 }
 
-##----------------------------------------------------------------------------- 
-## Subnet 
+##-----------------------------------------------------------------------------
+## Subnet
 ##-----------------------------------------------------------------------------
 
 module "subnet" {
   source               = "terraform-az-modules/subnet/azurerm"
-  version              = "1.0.3"
+  version              = "1.0.4"
   environment          = local.environment
   resource_group_name  = module.resource_group.resource_group_name
   location             = module.resource_group.resource_group_location
@@ -65,13 +65,13 @@ module "subnet" {
   enable_route_table = false
 }
 
-##----------------------------------------------------------------------------- 
+##-----------------------------------------------------------------------------
 ## Log Analytics
 ##-----------------------------------------------------------------------------
 
 module "log-analytics" {
   source                      = "terraform-az-modules/log-analytics/azurerm"
-  version                     = "2.1.0"
+  version                     = "2.1.1"
   name                        = local.name
   environment                 = local.environment
   label_order                 = local.label_order
@@ -103,21 +103,20 @@ module "private_dns_zone" {
 # ------------------------------------------------------------------------------
 module "vault" {
   source                        = "terraform-az-modules/key-vault/azurerm"
-  version                       = "3.2.0"
+  version                       = "3.2.1"
   name                          = local.name
   environment                   = local.environment
   label_order                   = local.label_order
   resource_group_name           = module.resource_group.resource_group_name
   location                      = module.resource_group.resource_group_location
   subnet_id                     = module.subnet.subnet_ids.subnet1
-  public_network_access_enabled = true
+  public_network_access_enabled = false
   sku_name                      = "premium"
   private_dns_zone_ids          = module.private_dns_zone.private_dns_zone_ids.key_vault
   soft_delete_retention_days    = 7
   network_acls = {
     bypass         = "AzureServices"
     default_action = "Deny"
-    ip_rules       = ["0.0.0.0/0"]
   }
   reader_objects_ids = {
     "Key Vault Administrator" = {
@@ -157,8 +156,7 @@ module "service_bus" {
   ]
   topics = [
     {
-      name                = "topic1"
-      enable_partitioning = true
+      name = "topic1"
       subscriptions = [
         {
           name               = "subs1"
@@ -176,7 +174,10 @@ module "service_bus" {
     }
   ]
   enable_disaster_recovery_config = true
-  enable_diagnostic               = true
-  log_analytics_workspace_id      = module.log-analytics.workspace_id
-  depends_on                      = [module.vault]
+  diagnostic_settings = {
+    law = {
+      workspace_resource_id = module.log-analytics.workspace_id
+    }
+  }
+  depends_on = [module.vault]
 }

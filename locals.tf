@@ -4,6 +4,34 @@
 locals {
   name = var.custom_name != null ? var.custom_name : module.labels.id
 
+  cmk_user_assigned   = var.enabled && var.encryption && var.cmk_identity_type == "UserAssigned"
+  cmk_system_assigned = var.enabled && var.encryption && var.sku == "Premium" && var.cmk_identity_type == "SystemAssigned"
+
+  # Known at plan time, so it can drive the identity type.
+  has_user_assigned_identity = local.cmk_user_assigned || length(var.managed_identities.user_assigned_resource_ids) > 0
+  user_assigned_identity_ids = concat(
+    local.cmk_user_assigned ? [azurerm_user_assigned_identity.identity[0].id] : [],
+    tolist(var.managed_identities.user_assigned_resource_ids),
+  )
+
+  # Namespaces this module creates. The keys are static so for_each over them
+  # is known at plan time; look the resource up with local.namespace_ids.
+  namespace_keys = var.enabled ? concat(["primary"], var.enable_disaster_recovery_config ? ["secondary"] : []) : []
+  namespace_ids = merge(
+    { for n in azurerm_servicebus_namespace.primary : "primary" => n.id },
+    { for n in azurerm_servicebus_namespace.secondary : "secondary" => n.id },
+  )
+  namespace_names = merge(
+    { for n in azurerm_servicebus_namespace.primary : "primary" => n.name },
+    { for n in azurerm_servicebus_namespace.secondary : "secondary" => n.name },
+  )
+  namespace_principal_ids = merge(
+    { for n in azurerm_servicebus_namespace.primary : "primary" => n.identity[0].principal_id },
+    { for n in azurerm_servicebus_namespace.secondary : "secondary" => n.identity[0].principal_id },
+  )
+
+  role_definition_resource_substring = "/providers/Microsoft.Authorization/roleDefinitions"
+
   authorization_rules = [
     for rule in var.authorization_rules : merge({
       name   = ""
