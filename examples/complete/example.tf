@@ -103,7 +103,7 @@ module "private_dns_zone" {
 # ------------------------------------------------------------------------------
 module "vault" {
   source                        = "terraform-az-modules/key-vault/azurerm"
-  version                       = "3.2.0"
+  version                       = "3.2.1"
   name                          = local.name
   environment                   = local.environment
   label_order                   = local.label_order
